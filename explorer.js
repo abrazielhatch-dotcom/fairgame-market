@@ -50,7 +50,10 @@ function renderLaborMarket(root, catalog) {
     ...Array.from(new Set(Object.values(catalog.education).map(x => x[0]))).sort().map(x => [x,x]),
     ['unknown','Unmatched education']]);
   const unit = select('Wage basis', [['annual','Annual nominal'],['adjusted','Annual purchasing power'],['hourly','Hourly nominal']]);
-  const metric = select('Rank and chart by', [['median','Median wage'],['mean','Mean wage'],['employment','Employment'],
+  const wageIndices = {mean:0, p10:1, p25:2, median:3, p75:4, p90:5};
+  const metric = select('Rank and chart by', [['median','Median wage'],['mean','Mean wage'],
+    ['p10','10th percentile wage'],['p25','25th percentile wage'],['p75','75th percentile wage'],
+    ['p90','90th percentile wage'],['employment','Employment'],
     ['growth','Projected national growth'],['openings','Projected annual openings']]);
   const group = select('Occupation level', [['detailed','Detailed'],['all','All levels'],['total','All occupations total'],
     ['major','Major'],['minor','Minor'],['broad','Broad']]);
@@ -76,7 +79,7 @@ function renderLaborMarket(root, catalog) {
     'Projected openings and growth are national estimates, and typical entry education is a BLS classification.', 'muted'));
 
   const selected = new Map(), cache = new Map();
-  let sequence = 0, page = 0, rows = [], loaded = false;
+  let sequence = 0, page = 0, rows = [], loaded = false, detailed = false;
   const pageSize = 25;
   const dollars = (value, hourly = false) => new Intl.NumberFormat('en-US', {
     style:'currency', currency:'USD', maximumFractionDigits: hourly ? 2 : 0
@@ -99,8 +102,8 @@ function renderLaborMarket(root, catalog) {
     const floor = wageFloor(value);
     return floor == null ? '—' : dollars(floor, unit.value === 'hourly') + (isNum(value) ? '' : '+');
   }
-  function label(row) {
-    if (mode.value === 'scope') return catalog.occupations[row[0]] + ' (' + row[0] + ')';
+  function label(row, showCode = true) {
+    if (mode.value === 'scope') return catalog.occupations[row[0]] + (showCode ? ' (' + row[0] + ')' : '');
     const scope = scopeById.get(row[1]);
     return scope.code === '000000' ? catalog.geography[scope.geo][0] :
       scope.name + ' (' + scope.code + ' · ' + scope.level + ' · ' + (ownership[scope.owner] || scope.owner) + ')';
@@ -111,7 +114,13 @@ function renderLaborMarket(root, catalog) {
     if (metric.value === 'growth') return projection?.[1] ?? null;
     if (metric.value === 'openings') return projection?.[2] ?? null;
     const value = wages(row);
-    return wageFloor(value[metric.value === 'mean' ? 0 : 3]);
+    return wageFloor(value[wageIndices[metric.value]]);
+  }
+  function formatMetric(row) {
+    if (Object.hasOwn(wageIndices, metric.value)) return wageLabel(wages(row)[wageIndices[metric.value]]);
+    const value = sortValue(row);
+    return value == null ? '—' : value.toLocaleString() +
+      (metric.value === 'growth' ? '%' : metric.value === 'openings' ? ' thousand' : '');
   }
   function drawComparison(filtered) {
     chartBody.replaceChildren();
@@ -119,9 +128,9 @@ function renderLaborMarket(root, catalog) {
     const metricName = metric.selectedOptions[0].textContent;
     const entries = pinned ? Array.from(selected, ([id, entry]) => ({id, ...entry})) :
       filtered.filter(row => sortValue(row) != null).slice(0, 8)
-        .map(row => ({row, title: label(row)}));
+        .map(row => ({row, title: label(row, false)}));
     chartTitle.textContent = pinned ? 'Pinned comparison' : 'Top results';
-    const wageMetric = metric.value === 'median' || metric.value === 'mean';
+    const wageMetric = Object.hasOwn(wageIndices, metric.value);
     const context = wageMetric ? ' · ' + unit.selectedOptions[0].textContent : '';
     chartBody.append(el('p', metricName + context, 'muted'));
     if (!entries.length) {
@@ -137,12 +146,9 @@ function renderLaborMarket(root, catalog) {
     const list = el('ol');
     entries.forEach(({row, title, id}, index) => {
       const value = values[index];
-      const caption = wageMetric ? wageLabel(wages(row)[metric.value === 'mean' ? 0 : 3]) :
-        value == null ? '—' : value.toLocaleString() +
-          (metric.value === 'growth' ? '%' : metric.value === 'openings' ? ' thousand' : '');
       const item = el('li');
       const line = el('div', undefined, 'market-chart-line');
-      line.append(el('span', title), el('strong', metricName + ' ' + caption));
+      line.append(el('span', title), el('strong', formatMetric(row)));
       item.append(line);
       if (isNum(value)) {
         const track = el('div', undefined, 'market-chart-track');
@@ -195,13 +201,26 @@ function renderLaborMarket(root, catalog) {
     drawComparison(filtered);
     const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
     page = Math.min(page, last);
-    results.append(el('p', filtered.length ? (page * pageSize + 1) + '–' +
+    const toolbar = el('div', undefined, 'market-table-controls');
+    toolbar.append(el('p', filtered.length ? (page * pageSize + 1) + '–' +
       Math.min((page + 1) * pageSize, filtered.length) + ' of ' + filtered.length + ' estimates' : 'No estimates match these filters.', 'muted'));
+    results.append(toolbar);
     if (!filtered.length) return;
-    const scroll = el('div'), table = el('table'), head = el('thead'), body = el('tbody'), header = el('tr');
-    scroll.style.overflowX = 'auto';
-    const headings = [mode.value === 'soc' ? 'Market' : 'Occupation', 'Level', 'Employment', 'Mean', '10th',
-      '25th', 'Median', '75th', '90th', 'Price index', 'Entry education', 'U.S. growth', 'U.S. openings (thousands)', 'Compare'];
+    const toggle = el('button', detailed ? 'Compact table' : 'Show all columns');
+    toggle.type = 'button';
+    toggle.onclick = () => {
+      detailed = !detailed;
+      draw();
+      results.querySelector('.market-table-controls button').focus();
+    };
+    toolbar.append(toggle);
+    const scroll = el('div', undefined, 'market-table-scroll');
+    const table = el('table', undefined, detailed ? 'market-table is-detailed' : 'market-table');
+    const head = el('thead'), body = el('tbody'), header = el('tr');
+    const firstHeading = mode.value === 'soc' ? 'Market' : 'Occupation';
+    const headings = detailed ? [firstHeading, 'Level', 'Employment', 'Mean', '10th',
+      '25th', 'Median', '75th', '90th', 'Price index', 'Entry education', 'U.S. growth', 'U.S. openings (thousands)', 'Compare'] :
+      [firstHeading, metric.selectedOptions[0].textContent, 'Compare'];
     for (const name of headings) {
       const th = el('th', name);
       th.scope = 'col';
@@ -213,9 +232,9 @@ function renderLaborMarket(root, catalog) {
       const tr = el('tr'), scope = scopeById.get(row[1]), area = catalog.geography[scope.geo];
       const [ed, growth, openings] = catalog.education[row[0]] || [];
       const id = row.slice(0, 3).join('|');
-      const cells = [label(row), row[2], isNum(row[3]) ? row[3].toLocaleString() : '—',
+      const cells = detailed ? [label(row), row[2], isNum(row[3]) ? row[3].toLocaleString() : '—',
         ...wages(row).map(wageLabel), area[3]?.toLocaleString() ?? '—', ed || '—',
-        growth == null ? '—' : growth + '%', openings ?? '—'];
+        growth == null ? '—' : growth + '%', openings ?? '—'] : [label(row, false), formatMetric(row)];
       for (const value of cells) tr.append(el('td', value));
       const button = el('button', selected.has(id) ? 'Unpin' : 'Pin');
       button.disabled = !selected.has(id) && selected.size >= 4;
