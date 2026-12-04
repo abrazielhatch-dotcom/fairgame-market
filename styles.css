@@ -22,3 +22,15 @@ tbody tr:nth-child(even) { background: #1c282f; }
 .bar span { display: block; height: 100%; background: #f3cc76; border-radius: inherit; }
 footer { margin-top: 2rem; padding-bottom: 2rem; border-top: 1px solid #50616a; }
 a { color: #f3cc76; }
+
+.market-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr);gap:1rem;align-items:start}
+.market-chart{position:sticky;top:1rem;padding:1rem;border:1px solid #60737f;border-radius:.65rem;min-width:0}
+.market-chart summary{cursor:pointer;font-weight:700}
+.market-chart ol{margin:.75rem 0 0;padding:0;list-style:none;display:grid;gap:.8rem}
+.market-chart-line{display:flex;justify-content:space-between;align-items:baseline;gap:.55rem;overflow-wrap:anywhere;font-size:.88rem}
+.market-chart-line strong{flex:none;white-space:nowrap}
+.market-chart-track{height:.55rem;background:#64778245;border-radius:.28rem;position:relative;margin:.25rem 0}
+.market-chart-track span{position:absolute;top:0;bottom:0;border-radius:.28rem;background:#268d83}
+.market-chart-track span[data-negative]{background:#c56848}
+.market-chart-track i{position:absolute;top:-2px;bottom:-2px;background:currentColor;width:1px}
+@media(max-width:920px){.market-layout{grid-template-columns:minmax(0,1fr)}.market-chart{position:static;grid-row:1}}

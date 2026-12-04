@@ -20,8 +20,16 @@ const types = {'.html':'text/html','.js':'application/javascript','.css':'text/c
       await route.fulfill({body:await fs.readFile(file),contentType:types[path.extname(file)]});
     });
     await page.goto(url);
+    const chart = page.getByRole('region', {name:'Market comparison chart'});
+    await chart.getByRole('listitem').nth(7).waitFor();
+    assert.equal(await chart.getByRole('listitem').count(), 8);
     await page.getByLabel('Filter results').fill('Economists');
     await page.getByText('$124,720',{exact:true}).waitFor({timeout:6000});
+    await chart.getByText('Median wage $124,720',{exact:true}).waitFor();
+    assert.equal(await chart.getByRole('listitem').count(), 1);
+    await page.getByRole('button', {name:/^Pin Economists/}).click();
+    await page.getByText('Pinned comparison',{exact:true}).waitFor();
+    await chart.getByRole('button',{name:/Remove Economists/}).click();
     await page.getByLabel('Typical entry education').selectOption("Master's degree");
     await page.getByText('$124,720',{exact:true}).waitFor();
     await page.getByLabel('Minimum median wage').fill('130000');

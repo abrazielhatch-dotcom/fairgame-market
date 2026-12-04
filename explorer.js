@@ -60,8 +60,17 @@ function renderLaborMarket(root, catalog) {
   minimum.step = 'any';
   const note = el('p', '', 'muted');
   note.setAttribute('role', 'status');
-  const pinned = el('section'), results = el('div');
-  root.append(note, pinned, results);
+  const layout = el('div', undefined, 'market-layout');
+  const results = el('div');
+  const chart = el('details', undefined, 'market-chart');
+  const chartTitle = el('summary', 'Comparison chart');
+  const chartBody = el('div');
+  chartBody.setAttribute('role', 'region');
+  chartBody.setAttribute('aria-label', 'Market comparison chart');
+  chart.open = true;
+  chart.append(chartTitle, chartBody);
+  layout.append(results, chart);
+  root.append(note, layout);
   root.append(el('p', 'Purchasing power divides annual pay by the BEA all-items price index (U.S. = 100). ' +
     'Only exact state and metro matches are used. BLS industry levels and ownership groups may overlap. ' +
     'Projected openings and growth are national estimates, and typical entry education is a BLS classification.', 'muted'));
@@ -104,26 +113,63 @@ function renderLaborMarket(root, catalog) {
     const value = wages(row);
     return wageFloor(value[metric.value === 'mean' ? 0 : 3]);
   }
-  function drawComparison() {
-    pinned.replaceChildren();
-    if (!selected.size) return;
-    pinned.append(el('h3', 'Pinned comparison'));
-    const max = Math.max(1, ...Array.from(selected.values(), ({row}) => Math.abs(sortValue(row) ?? 0)));
-    for (const [id, {row, title}] of selected) {
-      const value = sortValue(row);
-      const caption = metric.value === 'employment' ? value?.toLocaleString() :
-        metric.value === 'growth' ? (value == null ? null : value + '%') :
-        metric.value === 'openings' ? (value == null ? null : value + ' thousand') :
-        wageLabel(wages(row)[metric.value === 'mean' ? 0 : 3]);
-      const button = el('button', 'Remove');
-      button.setAttribute('aria-label', 'Remove ' + title);
-      button.onclick = () => { selected.delete(id); draw(); };
-      const bar = el('div', undefined, 'bar'), fill = el('span');
-      fill.style.width = 100 * Math.abs(value ?? 0) / max + '%';
-      bar.append(fill);
-      pinned.append(el('p', title + ' · ' + (caption ?? '—')), bar, button);
+  function drawComparison(filtered) {
+    chartBody.replaceChildren();
+    const pinned = selected.size > 0;
+    const metricName = metric.selectedOptions[0].textContent;
+    const entries = pinned ? Array.from(selected, ([id, entry]) => ({id, ...entry})) :
+      filtered.filter(row => sortValue(row) != null).slice(0, 8)
+        .map(row => ({row, title: label(row)}));
+    chartTitle.textContent = pinned ? 'Pinned comparison' : 'Top results';
+    const wageMetric = metric.value === 'median' || metric.value === 'mean';
+    const context = wageMetric ? ' · ' + unit.selectedOptions[0].textContent : '';
+    chartBody.append(el('p', metricName + context, 'muted'));
+    if (!entries.length) {
+      chartBody.append(el('p', 'No chartable estimates for these filters.', 'muted'));
+      return;
     }
-    if (metric.value === 'growth') pinned.append(el('p', 'Bar length shows the magnitude of growth or decline.', 'muted'));
+    const values = entries.map(({row}) => sortValue(row));
+    const low = Math.min(0, ...values.filter(isNum));
+    const high = Math.max(0, ...values.filter(isNum));
+    const span = high - low || 1;
+    const position = value => 100 * (value - low) / span;
+    const zero = position(0);
+    const list = el('ol');
+    entries.forEach(({row, title, id}, index) => {
+      const value = values[index];
+      const caption = wageMetric ? wageLabel(wages(row)[metric.value === 'mean' ? 0 : 3]) :
+        value == null ? '—' : value.toLocaleString() +
+          (metric.value === 'growth' ? '%' : metric.value === 'openings' ? ' thousand' : '');
+      const item = el('li');
+      const line = el('div', undefined, 'market-chart-line');
+      line.append(el('span', title), el('strong', metricName + ' ' + caption));
+      item.append(line);
+      if (isNum(value)) {
+        const track = el('div', undefined, 'market-chart-track');
+        track.setAttribute('aria-hidden', 'true');
+        const fill = el('span');
+        fill.style.left = Math.min(zero, position(value)) + '%';
+        fill.style.width = Math.abs(position(value) - zero) + '%';
+        if (value < 0) fill.setAttribute('data-negative', '');
+        if (low < 0) {
+          const axis = el('i');
+          axis.style.left = zero + '%';
+          track.append(axis);
+        }
+        track.append(fill);
+        item.append(track);
+      }
+      if (pinned) {
+        const remove = el('button', 'Remove');
+        remove.setAttribute('aria-label', 'Remove ' + title);
+        remove.onclick = () => { selected.delete(id); draw(); };
+        item.append(remove);
+      }
+      list.append(item);
+    });
+    chartBody.append(list);
+    if (!pinned) chartBody.append(el('p', 'Pin up to four rows to compare them.', 'muted'));
+    if (wageMetric) chartBody.append(el('p', '+ marks a reported wage floor.', 'muted'));
   }
   function scopeAllowed(scope) {
     return viewKind.value === 'geography' ? scope.code === '000000' && scope.owner === '1235' &&
@@ -131,9 +177,11 @@ function renderLaborMarket(root, catalog) {
       scope.code !== '000000' && (!level.value || scope.level === level.value);
   }
   function draw() {
-    drawComparison();
     results.replaceChildren();
-    if (!loaded) return;
+    if (!loaded) {
+      drawComparison([]);
+      return;
+    }
     const cutoff = Number(minimum.value);
     const search = term.value.trim().toLowerCase();
     const filtered = rows.filter(row => {
@@ -144,6 +192,7 @@ function renderLaborMarket(root, catalog) {
         (!search || label(row).toLowerCase().includes(search)) &&
         (!cutoff || (wageFloor(wages(row)[3]) ?? -Infinity) >= cutoff);
     }).sort((a,b) => (sortValue(b) ?? -Infinity) - (sortValue(a) ?? -Infinity) || label(a).localeCompare(label(b)));
+    drawComparison(filtered);
     const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
     page = Math.min(page, last);
     results.append(el('p', filtered.length ? (page * pageSize + 1) + '–' +
