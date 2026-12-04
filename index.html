@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore U.S. occupations, wages and purchasing power with FairGame's public labor market explorer.">
+  <title>FairGame | Labor Market Explorer</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./explorer.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">FairGame</p>
+    <h1>Labor market explorer</h1>
+    <p>Compare what jobs pay, where they’re concentrated, and how far a salary goes.</p>
+    <p class="muted">May 2025 wages · 2024 cost of living · U.S. employment projections 2025–35</p>
+  </header>
+  <section aria-label="Labor market estimates">
+    <p id="load-status" role="status">Loading market data…</p>
+    <div id="explorer"></div>
+  </section>
+  <footer>
+    <p>Sources</p>
+    <ul>
+      <li><a href="https://www.bls.gov/oes/tables.htm">Bureau of Labor Statistics wage estimates</a></li>
+      <li><a href="https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm">Bureau of Labor Statistics employment projections</a></li>
+      <li><a href="https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area">Bureau of Economic Analysis regional price parities</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>
